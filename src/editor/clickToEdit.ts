@@ -1,7 +1,7 @@
 import { EditorView, ViewPlugin } from "@codemirror/view";
 import type { Extension } from "@codemirror/state";
 import { validateLatex } from "mathlive";
-import { findMathAt, MathRange, needsRawFallback } from "../latex/findMath";
+import { findMathAt, findMathInQuote, MathRange, needsRawFallback } from "../latex/findMath";
 import { formulaParts } from "../latex/numbering";
 import { MathSession } from "./session";
 
@@ -49,7 +49,14 @@ export function clickToEditExtension(isLivePreview: (view: EditorView) => boolea
       // a widget's inner element can map to the widget's end; the formula ends just before it
       const text = view.state.doc.toString();
       const pos = view.posAtDOM(mathEl);
-      const range = findMathAt(text, pos) ?? (pos > 0 ? findMathAt(text, pos - 1) : null);
+      // in a callout (drawn as one block) the position is the callout's start: the formula is
+      // found by its place among the callout's rendered formulas
+      const callout = mathEl.closest(".cm-callout");
+      const index = callout
+        ? Array.from(callout.querySelectorAll(".math")).filter((el) => !el.parentElement?.closest(".math")).indexOf(mathEl)
+        : -1;
+      const range = index >= 0 ? findMathInQuote(text, pos, index)
+        : findMathAt(text, pos) ?? (pos > 0 ? findMathAt(text, pos - 1) : null);
       if (!range) return;
       if (needsRawFallback(range, validateLatex)) {
         onRaw();

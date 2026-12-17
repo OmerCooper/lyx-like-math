@@ -1,4 +1,4 @@
-import { findAllMath, findMathAt, needsRawFallback } from "../src/latex/findMath";
+import { calloutAround, findAllMath, findMathAt, findMathInQuote, needsRawFallback } from "../src/latex/findMath";
 
 const doc = "Energy $E=mc^2$ costs \\$5 and $ 6, `$x$` ok.\n$$\n\\frac{a}{b}\n$$\nend";
 
@@ -69,4 +69,54 @@ test("single-line matrix is edited in the math editor", () => {
 test("other environments stay raw text", () => {
   const r = { from: 0, to: 0, display: true, inner: String.raw`\begin{aligned}a &= b\end{aligned}` };
   expect(needsRawFallback(r, () => [])).toBe(true);
+});
+
+describe("math in a callout or quote", () => {
+  const callout = "> [!claude]\n> Text $x^2$ here\n>\n> $$\n> E = mc^2\n> $$\n> after\n";
+  test("display math leaves out the line's > markers", () => {
+    const m = findMathAt(callout, callout.indexOf("mc"))!;
+    expect(m.display).toBe(true);
+    expect(m.inner.trim()).toBe("E = mc^2");
+    expect(callout.slice(m.from, m.to)).toBe("$$\n> E = mc^2\n> $$");
+  });
+  test("nested quotes", () => {
+    const d = "> > $$\n> > a \\tag{1}\n> > $$\n";
+    expect(findMathAt(d, d.indexOf("a"))!.inner.trim()).toBe("a \\tag{1}");
+  });
+  test("inline math in a callout", () => {
+    expect(findMathAt(callout, callout.indexOf("x^2"))!.inner).toBe("x^2");
+  });
+  test("a > at a line start outside a quote stays part of the formula", () => {
+    const d = "$$\na\n> b\n$$";
+    expect(findMathAt(d, d.indexOf("a"))!.inner).toBe("\na\n> b\n");
+  });
+});
+
+describe("findMathInQuote (a click in a rendered callout)", () => {
+  const d = "$a$\n\n> [!claude]\n> Text $x^2$ and `$c$`\n> $$\n> E = mc^2\n> $$\n\n$b$\n> other $q$\n";
+  const start = d.indexOf("> [!claude]");
+  test("the n-th formula of the callout", () => {
+    expect(findMathInQuote(d, start, 0)!.inner).toBe("x^2");
+    expect(findMathInQuote(d, start, 1)!.inner.trim()).toBe("E = mc^2");
+  });
+  test("nothing past the callout's end", () => {
+    expect(findMathInQuote(d, start, 2)).toBeNull();
+  });
+  test("a position inside the callout's first line works too", () => {
+    expect(findMathInQuote(d, start + 4, 0)!.inner).toBe("x^2");
+  });
+});
+
+describe("calloutAround (the lines Live Preview draws as one callout block)", () => {
+  const d = "top\n> [!claude]\n> Text $x$\n> $$\n> a\n> $$\nafter\n> plain quote $y$\n";
+  test("from the header line's start to the last > line's end", () => {
+    const c = calloutAround(d, d.indexOf("$x$"))!;
+    expect(d.slice(c.from, c.to)).toBe("> [!claude]\n> Text $x$\n> $$\n> a\n> $$");
+  });
+  test("a plain quote is not a callout", () => {
+    expect(calloutAround(d, d.indexOf("$y$"))).toBeNull();
+  });
+  test("outside any quote", () => {
+    expect(calloutAround(d, 1)).toBeNull();
+  });
 });

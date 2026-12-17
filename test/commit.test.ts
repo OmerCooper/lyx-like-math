@@ -1,3 +1,4 @@
+import { findMathAt } from "../src/latex/findMath";
 import { planCommit } from "../src/latex/commit";
 
 const doc = "see $\\frac12$ here";
@@ -38,4 +39,11 @@ test("exit before", () => {
 });
 test("exit none", () => {
   expect(planCommit({ doc, target: old, latex: "z", dirty: true, exit: "none" }).cursor).toBeNull();
+});
+
+test("an edited display formula in a callout is written back inside the callout", () => {
+  const doc = "> [!claude]\n> $$\n> E = mc^2\n> $$\n> after\n";
+  const target = findMathAt(doc, doc.indexOf("mc"))!;
+  const p = planCommit({ doc, target, latex: "E=mc^3", dirty: true, exit: "none" });
+  expect(doc.slice(0, p.from) + p.insert + doc.slice(p.to)).toBe("> [!claude]\n> $$E=mc^{3}$$\n> after\n");
 });

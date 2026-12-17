@@ -4,7 +4,7 @@ import type { MathfieldElement } from "mathlive";
 import { CommitInput, planCommit } from "../latex/commit";
 import { withoutPlaceholders } from "../latex/braces";
 import { formulaParts, renumberChanges, withTag } from "../latex/numbering";
-import { findMathAt } from "../latex/findMath";
+import { calloutAround, findMathAt } from "../latex/findMath";
 import { configureAfterMount, createLyxMathField, focusField } from "./mathField";
 
 type Target = CommitInput["target"];
@@ -23,6 +23,27 @@ class MathFieldWidget extends WidgetType {
   eq(other: MathFieldWidget): boolean { return other.field === this.field; }
 
   // keys and clicks belong to MathLive, not CodeMirror
+  ignoreEvent(): boolean { return true; }
+}
+
+// The math editor in a callout: Live Preview draws a callout as one rendered block as soon as the
+// note loses the focus (to the math editor), which would throw the editor away. So the whole
+// callout is replaced, shown as its source text with the math editor in place of the formula.
+class CalloutWidget extends WidgetType {
+  constructor(readonly inner: MathFieldWidget, readonly before: string, readonly after: string) { super(); }
+
+  toDOM(): HTMLElement {
+    const wrap = createDiv({ cls: "lyx-math-callout-source" });
+    wrap.appendText(this.before);
+    wrap.appendChild(this.inner.toDOM());
+    wrap.appendText(this.after);
+    return wrap;
+  }
+
+  eq(other: CalloutWidget): boolean {
+    return other.inner.field === this.inner.field && other.before === this.before && other.after === this.after;
+  }
+
   ignoreEvent(): boolean { return true; }
 }
 
@@ -54,6 +75,12 @@ const widgetField = StateField.define<WidgetSpec | null>({
     // focus, Live Preview draws every formula rendered, a display one as a block, which would
     // cover an inline replacement.
     const doc = state.doc;
+    const callout = calloutAround(doc.toString(), spec.from);
+    if (callout && callout.from <= spec.from && spec.to <= callout.to) {
+      const widget = new CalloutWidget(spec.widget,
+        doc.sliceString(callout.from, spec.from), doc.sliceString(spec.to, callout.to));
+      return Decoration.set([Decoration.replace({ widget, block: true }).range(callout.from, callout.to)]);
+    }
     const block = spec.widget.display && spec.from < spec.to &&
       doc.lineAt(spec.from).from === spec.from && doc.lineAt(spec.to).to === spec.to;
     const deco = spec.from === spec.to
