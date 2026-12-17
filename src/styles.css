@@ -74,3 +74,8 @@
   font-size: var(--font-ui-smaller);
   color: var(--text-muted);
 }
+
+/* a callout while its formula is in the math editor: its source text (see CalloutWidget) */
+.lyx-math-callout-source {
+  white-space: pre-wrap;
+}

@@ -4,7 +4,7 @@ import { withMacrosExpanded } from "./macros";
 export interface MathRange {
   from: number; // start of the opening delimiter
   to: number; // just past the closing delimiter
-  inner: string; // text between the delimiters
+  inner: string; // text between the delimiters (in a callout or quote, without the lines' > markers)
   display: boolean;
 }
 
@@ -50,7 +50,10 @@ export function findAllMath(doc: string): MathRange[] {
     if (doc[i + 1] === "$") {
       const close = findUnescaped(doc, "$$", i + 2);
       if (close === -1) { i += 2; continue; }
-      result.push({ from: i, to: close + 2, inner: doc.slice(i + 2, close), display: true });
+      let inner = doc.slice(i + 2, close);
+      // in a callout or quote every line starts with ">": the markers are not part of the formula
+      if (/^[ \t]*>/.test(doc.slice(doc.lastIndexOf("\n", i - 1) + 1, i))) inner = inner.replace(/\n[ \t]*(?:>[ \t]?)+/g, "\n");
+      result.push({ from: i, to: close + 2, inner, display: true });
       i = close + 2;
       continue;
     }
@@ -90,6 +93,39 @@ function findInlineClose(doc: string, open: number): number {
 
 export function findMathAt(doc: string, pos: number): MathRange | null {
   return findAllMath(doc).find((r) => r.from <= pos && pos < r.to) ?? null;
+}
+
+// The `index`-th formula of the quote or callout whose first line holds `pos`. Live Preview draws
+// a callout as one block, so a click in it gives only the callout's start, not the formula's.
+export function findMathInQuote(doc: string, pos: number, index: number): MathRange | null {
+  const from = doc.lastIndexOf("\n", pos - 1) + 1;
+  let to = from;
+  while (to < doc.length && /^[ \t]*>/.test(doc.slice(to, to + 100))) {
+    const end = doc.indexOf("\n", to);
+    to = end === -1 ? doc.length : end + 1;
+  }
+  return findAllMath(doc).filter((r) => r.from >= from && r.to <= to)[index] ?? null;
+}
+
+// The callout (a quote whose first line is "> [!type]") holding `pos`: from its first line's start
+// to its last line's end. null outside a callout, a plain quote included.
+export function calloutAround(doc: string, pos: number): { from: number; to: number } | null {
+  const quoted = (lineStart: number) => /^[ \t]*>/.test(doc.slice(lineStart, lineStart + 100));
+  let from = doc.lastIndexOf("\n", pos - 1) + 1;
+  if (!quoted(from)) return null;
+  while (from > 0) {
+    const prev = doc.lastIndexOf("\n", from - 2) + 1;
+    if (!quoted(prev)) break;
+    from = prev;
+  }
+  if (!/^[ \t]*>[ \t]*\[!/.test(doc.slice(from, from + 100))) return null;
+  let to = from;
+  for (;;) {
+    const end = doc.indexOf("\n", to);
+    if (end === -1) return { from, to: doc.length };
+    if (!quoted(end + 1) || end + 1 >= doc.length) return { from, to: end };
+    to = end + 1;
+  }
 }
 
 // Formulas the visual editor can't round-trip are left to plain-text editing.

@@ -49,3 +49,8 @@ test("inserting a numbered equation between (1) and (2) renumbers the later one"
   expect(apply(inserted, renumberChanges(inserted)))
     .toBe("$$\na \\tag{1}\n$$\n$$\nc \\tag{2}\n$$\n$$\nb \\tag{3}\n$$");
 });
+
+test("renumbers a tagged equation inside a callout", () => {
+  const doc = "> [!claude]\n> $$\n> a \\tag{7}\n> $$\n";
+  expect(apply(doc, renumberChanges(doc))).toBe("> [!claude]\n> $$\n> a \\tag{1}\n> $$\n");
+});

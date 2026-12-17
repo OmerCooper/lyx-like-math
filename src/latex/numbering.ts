@@ -12,7 +12,8 @@ export function renumberChanges(doc: string): { from: number; to: number; insert
   let n = 0;
   for (const m of findAllMath(doc)) {
     if (!m.display) continue;
-    const tag = /\\tag\{(\d+)\}/.exec(m.inner);
+    // the note's own text: m.inner can be shorter (a callout's > markers left out)
+    const tag = /\\tag\{(\d+)\}/.exec(doc.slice(m.from + 2, m.to - 2));
     if (!tag) continue;
     n++;
     const from = m.from + 2 + tag.index + "\\tag{".length;
